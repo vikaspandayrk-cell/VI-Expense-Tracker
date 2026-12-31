@@ -194,3 +194,16 @@ input:focus {
 }
 
 .delete-btn:hover { color: var(--danger); }
+.chart-container{flex-direction:column;gap:14px;min-height:190px}
+#expenseChart{width:130px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center}
+#expenseChart:after{content:"";width:75%;aspect-ratio:1;border-radius:50%;background:var(--card-bg)}
+.legend,.list:empty:after{color:var(--text-muted);font-size:14px}
+.legend:before{content:"●";color:var(--success);margin-right:6px}
+.legend:after{content:"●";color:var(--danger);margin-left:6px}
+.list:empty:after{content:"No transactions to show."}
+.list-header,.stats-container,.list li{flex-wrap:wrap;gap:10px}
+.controls,.history,.list li>*{min-width:0}
+.container{overflow-wrap:anywhere}
+.delete-btn{font-size:.85rem;color:#ffc6cd;padding:5px}
+#notice:not(:empty){padding:8px 0;color:#ffd581}
+@media(max-width:500px){body{padding:12px}.card,.balance-card{padding:16px}.stat-item span{font-size:1rem}.chart-container{display:none}}

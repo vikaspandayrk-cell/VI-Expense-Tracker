@@ -1,160 +1,77 @@
-const balance = document.getElementById('balance');
-const money_plus = document.getElementById('money-plus');
-const money_minus = document.getElementById('money-minus');
-const list = document.getElementById('list');
-const form = document.getElementById('form');
-const text = document.getElementById('text');
-const amount = document.getElementById('amount');
-const category = document.getElementById('category');
-const filterCategory = document.getElementById('filter-category');
-const currentDateEl = document.getElementById('currentDate');
-
-// Initialize state from LocalStorage
-const localStorageTransactions = JSON.parse(localStorage.getItem('transactions'));
-let transactions = localStorage.getItem('transactions') !== null ? localStorageTransactions : [];
-
-let myChart;
-
-// Set current date
-currentDateEl.innerText = new Date().toLocaleDateString('en-US', { 
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
-});
-
-// Add transaction
-function addTransaction(e) {
-    e.preventDefault();
-
-    if (text.value.trim() === '' || amount.value.trim() === '') {
-        alert('Please add a description and amount');
-    } else {
-        const transaction = {
-            id: generateID(),
-            text: text.value,
-            category: category.value,
-            amount: +amount.value,
-            date: new Date().toLocaleDateString()
-        };
-
-        transactions.push(transaction);
-        addTransactionDOM(transaction);
-        updateValues();
-        updateLocalStorage();
-
-        text.value = '';
-        amount.value = '';
-    }
+const byId = id => document.getElementById(id);
+const form = byId('form'), list = byId('list'), filter = byId('filter-category');
+const amount = byId('amount'), description = byId('text'), chart = byId('expenseChart');
+const notice = byId('notice');
+const dollars = cents => (cents / 100).toLocaleString('en-US', {style:'currency',currency:'USD'});
+const key = 'transactions';
+let rows = [], canSave = true;
+try {
+  const data = JSON.parse(localStorage.getItem(key) || '[]');
+  if (!Array.isArray(data) || data.some(t => !t || !Number.isFinite(t.amount) || typeof t.text !== 'string')) throw Error();
+  rows = data;
+} catch {
+  canSave = false;
+  notice.textContent = 'Could not read saved data. New entries will stay in this tab only.';
 }
 
-// Generate random ID
-function generateID() {
-    return Math.floor(Math.random() * 100000000);
+byId('currentDate').textContent = new Date().toLocaleDateString('en-US', {dateStyle:'full'});
+
+function save() {
+  if (canSave) try { localStorage.setItem(key, JSON.stringify(rows)); }
+  catch { notice.textContent = 'Storage unavailable. Changes are temporary.'; }
+  render();
 }
-
-// Add transactions to DOM
-function addTransactionDOM(transaction) {
-    const sign = transaction.amount < 0 ? '-' : '+';
-    const item = document.createElement('li');
-
-    item.classList.add(transaction.amount < 0 ? 'minus' : 'plus');
-
-    item.innerHTML = `
-        <div class="details">
-            <strong>${transaction.text}</strong>
-            <span class="date-label">${transaction.date} | ${transaction.category}</span>
-        </div>
-        <div>
-            <span>${sign}${Math.abs(transaction.amount).toFixed(2)}</span>
-            <button class="delete-btn" onclick="removeTransaction(${transaction.id})">
-                <i class="fas fa-trash"></i>
-            </button>
-        </div>
-    `;
-
-    list.prepend(item); // Show recent on top
+function render() {
+  list.replaceChildren();
+  let income = 0, expenses = 0;
+  for (const row of rows) {
+    const cents = Math.round(row.amount * 100);
+    if (cents > 0) income += cents;
+    else expenses -= cents;
+    if (filter.value !== 'all' && filter.value !== row.category) continue;
+    const li = document.createElement('li');
+    li.className = cents < 0 ? 'minus' : 'plus';
+    const details = document.createElement('div');
+    details.className = 'details';
+    const title = document.createElement('strong');
+    title.textContent = row.text;
+    const meta = document.createElement('span');
+    meta.className = 'date-label';
+    meta.textContent = row.date + ' · ' + row.category;
+    details.append(title, meta);
+    const cost = document.createElement('div');
+    cost.textContent = (cents > 0 ? '+' : '') + dollars(cents);
+    const del = document.createElement('button');
+    del.className = 'delete-btn';
+    del.textContent = 'Delete';
+    del.setAttribute('aria-label','Delete ' + row.text);
+    del.onclick = () => { rows = rows.filter(t => t !== row); save(); };
+    cost.append(del);
+    li.append(details, cost);
+    list.prepend(li);
+  }
+  byId('balance').textContent = dollars(income - expenses);
+  byId('money-plus').textContent = '+' + dollars(income);
+  byId('money-minus').textContent = '-' + dollars(expenses);
+  const ratio = 100 * income / (income + expenses);
+  chart.style.background = income + expenses ? 'conic-gradient(var(--success) '+ratio+'%, var(--danger) 0)' : '#334155';
+  chart.setAttribute('aria-label', 'Income ' + dollars(income) + ', expenses ' + dollars(expenses));
 }
-
-// Update balance, income and expense
-function updateValues() {
-    const amounts = transactions.map(t => t.amount);
-    const total = amounts.reduce((acc, item) => (acc += item), 0).toFixed(2);
-    
-    const income = amounts
-        .filter(item => item > 0)
-        .reduce((acc, item) => (acc += item), 0)
-        .toFixed(2);
-
-    const expense = (
-        amounts.filter(item => item < 0).reduce((acc, item) => (acc += item), 0) * -1
-    ).toFixed(2);
-
-    balance.innerText = `$${total}`;
-    money_plus.innerText = `+$${income}`;
-    money_minus.innerText = `-$${expense}`;
-
-    updateChart(income, expense);
-}
-
-// Remove transaction
-function removeTransaction(id) {
-    transactions = transactions.filter(transaction => transaction.id !== id);
-    updateLocalStorage();
-    init();
-}
-
-// Update Local Storage
-function updateLocalStorage() {
-    localStorage.setItem('transactions', JSON.stringify(transactions));
-}
-
-// Chart.js implementation
-function updateChart(income, expense) {
-    const ctx = document.getElementById('expenseChart').getContext('2d');
-    
-    if (myChart) {
-        myChart.destroy();
-    }
-
-    myChart = new Chart(ctx, {
-        type: 'doughnut',
-        data: {
-            labels: ['Income', 'Expenses'],
-            datasets: [{
-                data: [income, expense],
-                backgroundColor: ['#10b981', '#ef4444'],
-                borderWidth: 0,
-                hoverOffset: 10
-            }]
-        },
-        options: {
-            responsive: true,
-            plugins: {
-                legend: {
-                    position: 'bottom',
-                    labels: { color: '#f8fafc' }
-                }
-            }
-        }
-    });
-}
-
-// Filter functionality
-filterCategory.addEventListener('change', (e) => {
-    const choice = e.target.value;
-    list.innerHTML = '';
-    
-    const filtered = choice === 'all' 
-        ? transactions 
-        : transactions.filter(t => t.category === choice);
-    
-    filtered.forEach(addTransactionDOM);
-});
-
-// Init app
-function init() {
-    list.innerHTML = '';
-    transactions.forEach(addTransactionDOM);
-    updateValues();
-}
-
-init();
-form.addEventListener('submit', addTransaction);
+form.onsubmit = event => {
+  event.preventDefault();
+  const value = amount.valueAsNumber;
+  if (!description.value.trim()) return description.focus();
+  if (!Number.isFinite(value) || Math.round(value*100) === 0) {
+    amount.setCustomValidity('Enter a non-zero amount.');
+    amount.reportValidity();
+    return;
+  }
+  rows.push({id: Date.now(), text:description.value.trim(), amount:value, category:byId('category').value, date:new Date().toLocaleDateString()});
+  if (filter.value !== byId('category').value) filter.value = 'all';
+  save();
+  description.value = amount.value = '';
+  description.focus();
+};
+amount.oninput = () => amount.setCustomValidity('');
+filter.onchange = render;
+render();
